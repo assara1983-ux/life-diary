@@ -42,6 +42,14 @@ async function askGroq(system, user, maxTokens, apiKey) {
   throw lastErr || new Error('Groq недоступен');
 }
 
+export const config = { maxDuration: 30 };
+
+function withTimeout(ms) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  return { signal: c.signal, done: () => clearTimeout(t) };
+}
+
 const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-3.1-flash-lite'].filter(Boolean);
 
 async function askGeminiModel(model, system, user, maxTokens, apiKey) {
@@ -51,15 +59,23 @@ async function askGeminiModel(model, system, user, maxTokens, apiKey) {
   };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-    }
-  );
-  const data = await response.json();
+  // Перегруженная модель может «висеть» — даём ей 9 секунд, потом следующая
+  const tm = withTimeout(9000);
+  let response, data;
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify(body),
+        signal: tm.signal,
+      }
+    );
+    data = await response.json();
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? `${model}: нет ответа за 9 с` : e.message);
+  } finally { tm.done(); }
   if (!response.ok) {
     const err = new Error(data.error?.message || `Gemini error ${response.status}`);
     err.status = response.status;
