@@ -4,7 +4,7 @@
 //   (gemini-2.0-flash Google отключил 1 июня 2026.)
 // Запасной: Groq (llama-3.3-70b), если Gemini недоступен или нет ключа.
 
-async function askGroq(system, user, maxTokens, apiKey) {
+async function askGroqModel(model, system, user, maxTokens, apiKey) {
   const messages = [];
   if (system) messages.push({ role: 'system', content: system });
   messages.push({ role: 'user', content: user });
@@ -16,7 +16,7 @@ async function askGroq(system, user, maxTokens, apiKey) {
       'Authorization': `Bearer ${apiKey}`
     },
     body: JSON.stringify({
-      model: 'llama-3.3-70b-versatile',
+      model,
       messages,
       max_tokens: maxTokens,
       temperature: 0.1
@@ -28,6 +28,18 @@ async function askGroq(system, user, maxTokens, apiKey) {
   const text = data.choices?.[0]?.message?.content;
   if (!text) throw new Error('Пустой ответ от Groq');
   return text.trim();
+}
+
+// llama-3.3-70b-versatile стала платной (Enterprise) — используем доступные модели
+const GROQ_MODELS = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b'].filter(Boolean);
+
+async function askGroq(system, user, maxTokens, apiKey) {
+  let lastErr;
+  for (const model of GROQ_MODELS) {
+    try { return await askGroqModel(model, system, user, maxTokens, apiKey); }
+    catch (e) { lastErr = e; if (/invalid api key|unauthori/i.test(e.message)) break; }
+  }
+  throw lastErr || new Error('Groq недоступен');
 }
 
 const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-3.1-flash-lite'].filter(Boolean);
@@ -94,6 +106,7 @@ export default async function handler(req, res) {
     });
   }
 
+  let geminiError = geminiKey ? '' : 'нет GEMINI_API_KEY';
   // 1. Gemini (Google)
   if (geminiKey) {
     try {
@@ -101,7 +114,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ text, provider: 'gemini', model });
     } catch (err) {
       console.warn('Gemini failed, falling back to Groq:', err.message);
-      if (!groqKey) return res.status(200).json({ text: `Ошибка AI: ${err.message}` });
+      geminiError = err.message;
+      if (!groqKey) return res.status(200).json({ text: `Ошибка AI (Gemini): ${err.message}` });
     }
   }
 
@@ -111,6 +125,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ text, provider: 'groq' });
   } catch (err) {
     console.error('Groq failed:', err.message);
-    return res.status(200).json({ text: `Ошибка AI: ${err.message}` });
+    return res.status(200).json({ text: `Ошибка AI. Gemini: ${geminiError}. Groq: ${err.message}` });
   }
 }
