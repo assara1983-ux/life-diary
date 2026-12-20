@@ -122,7 +122,7 @@ export default async function handler(req, res) {
   // 2. Groq (запасной)
   try {
     const text = await askGroq(system, user, maxTokens, groqKey);
-    return res.status(200).json({ text, provider: 'groq' });
+    return res.status(200).json({ text, provider: 'groq', geminiStatus: geminiError ? String(geminiError).slice(0, 160) : undefined });
   } catch (err) {
     console.error('Groq failed:', err.message);
     return res.status(200).json({ text: `Ошибка AI. Gemini: ${geminiError}. Groq: ${err.message}` });
