@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useApp } from '../store/AppContext';
 import { T } from '../utils/theme';
+import { aiFetch } from '../services/onDeviceAI';
 
 export function AiRecommendations() {
   const { profile, addWorkTool } = useApp();
@@ -38,7 +39,7 @@ export function AiRecommendations() {
       const sphere = profile?.jobSphere || 'Учет и отчетность';
       const userPrompt = `Профиль: ${prof}, сфера: ${sphere}. Дай 3 конкретные рекомендации по оптимизации работы с отчетностью или автоматизации рутины.`;
 
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ system: systemPrompt, user: userPrompt, maxTokens: 2048 })

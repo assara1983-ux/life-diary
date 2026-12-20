@@ -1,6 +1,7 @@
 // src/hooks/useAIChat.js
 import { useState, useCallback, useRef } from 'react';
 import { sendToGroq, askViaServer } from '../services/aiClient';
+import { onDeviceStatus, askAI } from '../services/onDeviceAI';
 
 export function useAIChat(initialMessages = []) {
   const [messages, setMessages] = useState(Array.isArray(initialMessages) ? initialMessages : []);
@@ -26,9 +27,16 @@ export function useAIChat(initialMessages = []) {
     try {
       let aiResponse;
 
-      // Пробуем Groq напрямую (если есть VITE_GROQ_API_KEY)
+      // 1) ИИ на устройстве (Gemini Nano), если доступен
+      let localMode = 'auto';
+      try { localMode = localStorage.getItem('ld_ai_mode') || 'auto'; } catch {}
+      const deviceStatus = localMode === 'cloud' ? 'unavailable' : await onDeviceStatus();
       const groqKey = import.meta.env.VITE_GROQ_API_KEY;
-      if (groqKey) {
+      if (deviceStatus !== 'unavailable') {
+        const transcript = newMessages.slice(-12)
+          .map(m => `${m.role === 'assistant' ? 'Ассистент' : 'Пользователь'}: ${m.content}`).join('\n');
+        aiResponse = await askAI('Ты дружелюбный ассистент приложения Life Diary. Отвечай по-русски, кратко и по делу. Продолжи диалог — дай ответ ассистента.', transcript);
+      } else if (groqKey) {
         try {
           aiResponse = await sendToGroq(newMessages, options);
         } catch (groqErr) {

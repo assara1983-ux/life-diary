@@ -400,7 +400,7 @@ function ScheduleBlock({ todayItems, today, tasks, setTasks, profile, now }) {
                             )}
                           </div>
                           {!done&&(
-                            <button onClick={e=>{e.stopPropagation();openGoogleCalendar(item.task.title,item.task.dueDate||today,item.task.preferredTime||hour,item.task.notes||'');}}
+                            <button onClick={e=>{e.stopPropagation();openGoogleCalendar(item.task.title,item.task.dueDate||today,item.task.preferredTime||hour,item.task.notes||'',60,item.task);}}
                               title="Добавить в Google Calendar"
                               style={{cursor:'pointer',fontSize:11.5,fontWeight:600,flexShrink:0,display:'flex',alignItems:'center',gap:3,
                                 padding:'4px 9px',borderRadius:12,border:'1px solid rgba(66,133,244,0.35)',

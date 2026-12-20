@@ -18,6 +18,8 @@ const SYNC_KEYS = [
   'ld_beauty_procs', 'ld_beauty_topics',
   'ld_ai_notes', 'ld_ai_journal',
   'mental_mood', 'mental_stress', 'mental_log',
+  // Авто: сервисная книжка, план ТО (ИИ и свои записи); реестр событий в Google Календаре
+  'ld_car_service_log', 'ld_car_ai_plan', 'ld_car_manual_plan', 'ld_gcal_added',
 ];
 
 function collectLocalData() {

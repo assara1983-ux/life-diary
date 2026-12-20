@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.lifediary.app",
+    "sha256_cert_fingerprints": ["C1:14:6D:79:5F:11:0B:73:BF:B9:5D:84:6E:0C:01:C6:E2:5C:AE:53:03:C4:87:2F:3E:81:30:E5:79:88:1E:95"]
+  }
+}]

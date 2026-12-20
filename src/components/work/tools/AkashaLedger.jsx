@@ -1,6 +1,7 @@
 // src/components/work/tools/AkashaLedger.jsx
 import { useState, useMemo } from 'react';
 import { useApp } from '../../../store/AppContext';
+import { aiFetch } from '../../../services/onDeviceAI';
 
 function localDateStr(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -78,7 +79,7 @@ export function AkashaLedger() {
     ).join('\n');
 
     try {
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

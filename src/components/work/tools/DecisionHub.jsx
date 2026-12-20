@@ -1,6 +1,7 @@
 // src/components/work/tools/DecisionHub.jsx
 import { useState } from 'react';
 import { useApp } from '../../../store/AppContext';
+import { aiFetch } from '../../../services/onDeviceAI';
 
 const FRAMEWORKS = [
   {
@@ -84,7 +85,7 @@ export function DecisionHub() {
     if (!filled) { notify('Заполните хотя бы один ответ'); setLoading(false); return; }
 
     try {
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

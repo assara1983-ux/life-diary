@@ -1,6 +1,7 @@
 // src/components/work/tools/VEDAssistant.jsx
 import { useState } from 'react';
 import { useApp } from '../../../store/AppContext';
+import { aiFetch } from '../../../services/onDeviceAI';
 
 const INCOTERMS = [
   { code: 'EXW', name: 'Франко завод',                      type: 'any',  desc: 'Минимальная ответственность продавца — товар передаётся на его складе. Все расходы и риски на покупателе.' },
@@ -61,7 +62,7 @@ export function VEDAssistant() {
     setLoading(true);
     setTnvedResult('');
     try {
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

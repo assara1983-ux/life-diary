@@ -1,17 +1,11 @@
 // src/services/aiClient.js
+import { askAI } from './onDeviceAI';
 
 // ─── Через серверный эндпоинт /api/ai ───
 // Основной провайдер: Groq. Фолбэк: Gemini.
+// Сначала пробует ИИ на устройстве (Gemini Nano), затем облако — см. onDeviceAI.js
 export async function askViaServer(systemPrompt, userPrompt, maxTokens = 1024) {
-  const response = await fetch('/api/ai', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ system: systemPrompt, user: userPrompt, maxTokens })
-  });
-  if (!response.ok) throw new Error(`Ошибка сервера: ${response.status}`);
-  const data = await response.json();
-  if (!data.text) throw new Error('Пустой ответ от AI');
-  return data.text;
+  return askAI(systemPrompt, userPrompt, maxTokens);
 }
 
 // ─── Прямой вызов Groq (для ChatView — история диалога) ───

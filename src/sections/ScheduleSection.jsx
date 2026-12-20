@@ -386,7 +386,7 @@ export function ScheduleSection() {
                                       {t.notes&&<span style={{fontFamily:"'Crimson Pro',serif",fontSize:14,
                                         color:C.text3,fontStyle:'italic'}}>{t.notes.slice(0,35)}</span>}
                                       {!done&&(
-                                        <button onClick={e=>{e.stopPropagation();openGoogleCalendar(t.title,t.dueDate||dStr,t.preferredTime,t.notes||'');}}
+                                        <button onClick={e=>{e.stopPropagation();openGoogleCalendar(t.title,t.dueDate||dStr,t.preferredTime,t.notes||'',60,t);}}
                                           title="Добавить в Google Calendar"
                                           style={{cursor:'pointer',fontSize:12,fontWeight:600,display:'flex',alignItems:'center',gap:4,
                                             padding:'4px 10px',borderRadius:14,border:'1px solid rgba(66,133,244,0.35)',

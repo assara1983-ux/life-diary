@@ -1,5 +1,5 @@
 // src/sections/CarSection.jsx
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useApp } from '../store/AppContext';
 import { askViaServer } from '../services/aiClient';
 
@@ -59,7 +59,7 @@ function Field({ label, children }) {
 function Inp({ value, onChange, placeholder, type='text' }) {
   return (
     <input value={value||''} onChange={onChange} placeholder={placeholder} type={type}
-      style={{width:'100%',padding:'11px 14px',border:`1.5px solid ${C.line}`,
+      style={{width:'100%',boxSizing:'border-box',minWidth:0,padding:'11px 14px',border:`1.5px solid ${C.line}`,
         borderRadius:8,background:'rgba(250,243,224,0.85)',
         fontFamily:"'Crimson Pro',serif",fontSize:16,color:C.text1,outline:'none'}}/>
   );
@@ -435,6 +435,12 @@ function ServiceBook({ profile, tasks, setTasks, notify }) {
   const [form, setForm] = useState({
     date:'', type:'', desc:'', mileage:'', cost:'', nextDate:'', nextMileage:''
   });
+  // Запись, отмеченная выполненной в «Плане ТО», появляется здесь сразу
+  useEffect(() => {
+    const reload = () => { try { setLog(JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]')); } catch {} };
+    window.addEventListener('ld-car-log-updated', reload);
+    return () => window.removeEventListener('ld-car-log-updated', reload);
+  }, []);
 
   const SERVICE_TYPES = [
     { id:'oil',    label:'Замена масла',      emoji:'🔧' },
@@ -631,6 +637,189 @@ function ServiceBook({ profile, tasks, setTasks, notify }) {
 }
 
 // ─── ИИ ПЛАНИРОВАНИЕ ТО ───
+// ─── СВОИ ЗАПИСИ В ПЛАНЕ ТО ───
+const PLAN_TYPES = [
+  { id:'oil',    label:'Масло',       emoji:'🔧' },
+  { id:'tires',  label:'Шины',        emoji:'🔄' },
+  { id:'brakes', label:'Тормоза',     emoji:'🛑' },
+  { id:'filter', label:'Фильтры',     emoji:'🌪️' },
+  { id:'battery',label:'АКБ',         emoji:'🔋' },
+  { id:'timing', label:'ГРМ',         emoji:'⚙️' },
+  { id:'fluid',  label:'Жидкости',    emoji:'💧' },
+  { id:'diag',   label:'Диагностика', emoji:'🔍' },
+  { id:'docs',   label:'Документы',   emoji:'📄' },
+  { id:'other',  label:'Другое',      emoji:'📋' },
+];
+const MANUAL_PLAN_KEY = 'ld_car_manual_plan';
+const EMPTY_PLAN_FORM = { title:'', type:'', date:'', time:'10:00', mileage:'', notes:'' };
+
+function ManualPlan({ profile, setTasks, notify, prefill, onPrefillUsed }) {
+  const [items, setItems] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(MANUAL_PLAN_KEY)||'[]'); } catch { return []; }
+  });
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_PLAN_FORM);
+  const [editId, setEditId] = useState(null);
+  const boxRef = useRef(null);
+
+  // ИИ-пункт «+ В план» открывает форму с уже заполненным названием
+  useEffect(() => {
+    if (!prefill) return;
+    setForm({ ...EMPTY_PLAN_FORM, ...prefill });
+    setEditId(null);
+    setOpen(true);
+    onPrefillUsed?.();
+    setTimeout(() => boxRef.current?.scrollIntoView({ behavior:'smooth', block:'start' }), 50);
+  }, [prefill]);
+
+  const persist = (next) => {
+    setItems(next);
+    try { localStorage.setItem(MANUAL_PLAN_KEY, JSON.stringify(next)); } catch {}
+  };
+
+  const typeOf = (id) => PLAN_TYPES.find(t=>t.id===id);
+
+  const save = () => {
+    const title = form.title.trim() || typeOf(form.type)?.label || '';
+    if (!title) { notify?.('⚠️ Укажите, что планируется'); return; }
+    if (!form.date && !form.mileage) { notify?.('⚠️ Укажите дату или пробег'); return; }
+    const emoji = typeOf(form.type)?.emoji || '🔧';
+    const notes = [form.notes, form.mileage ? `При пробеге ${Number(form.mileage).toLocaleString('ru-RU')} км` : ''].filter(Boolean).join('. ');
+
+    const old = editId ? items.find(i=>i.id===editId) : null;
+    const taskId = old?.taskId || `car-plan-${Date.now()}`;
+    const item = { id: old?.id || Date.now(), ...form, title, emoji, taskId };
+
+    // Событие в календаре приложения (Сегодня / Расписание / push) — только если есть дата
+    setTasks(p => {
+      const rest = p.filter(t => t.id !== taskId);
+      if (!form.date) return rest;
+      return [...rest, {
+        id: taskId, title: `${emoji} ТО: ${title}`, section:'car', freq:'once',
+        priority:'h', preferredTime: form.time || '10:00', dueDate: form.date,
+        doneDate:'', notes, isCarEvent:true, carPlanId: item.id,
+      }];
+    });
+
+    const next = old ? items.map(i => i.id===old.id ? item : i) : [...items, item];
+    persist(next);
+    notify?.(form.date ? '✅ ТО запланировано и добавлено в расписание' : '✅ ТО запланировано (по пробегу)');
+    setForm(EMPTY_PLAN_FORM); setEditId(null); setOpen(false);
+  };
+
+  const remove = (item) => {
+    persist(items.filter(i=>i.id!==item.id));
+    setTasks(p => p.filter(t => t.id !== item.taskId));
+    notify?.('Запись удалена из плана');
+  };
+
+  const markDone = (item) => {
+    const today = localDateStr(new Date());
+    // переносим в сервисную книжку
+    try {
+      const log = JSON.parse(localStorage.getItem('ld_car_service_log')||'[]');
+      const t = typeOf(item.type);
+      log.unshift({ id: Date.now(), date: today, type: item.type || 'other',
+        typeLabel: item.title, typeEmoji: item.emoji || t?.emoji || '📋',
+        desc: item.notes || '', mileage: profile?.carMileage || item.mileage || '', cost:'', nextDate:'', nextMileage:'' });
+      localStorage.setItem('ld_car_service_log', JSON.stringify(log));
+      window.dispatchEvent(new Event('ld-car-log-updated'));
+    } catch {}
+    setTasks(p => p.map(t => t.id === item.taskId ? { ...t, doneDate: today, lastDone: today } : t));
+    persist(items.filter(i=>i.id!==item.id));
+    notify?.('✅ Выполнено — запись перенесена в сервисную книжку');
+  };
+
+  const startEdit = (item) => {
+    setForm({ title:item.title, type:item.type||'', date:item.date||'', time:item.time||'10:00', mileage:item.mileage||'', notes:item.notes||'' });
+    setEditId(item.id); setOpen(true);
+  };
+
+  const sorted = [...items].sort((a,b) => (a.date||'9999').localeCompare(b.date||'9999') || (Number(a.mileage)||0)-(Number(b.mileage)||0));
+  const curKm = Number(profile?.carMileage) || 0;
+
+  return (
+    <div ref={boxRef} style={{marginBottom:16,scrollMarginTop:90}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
+        <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,letterSpacing:2,color:C.navyMid,textTransform:'uppercase'}}>
+          📝 Мои записи {items.length>0 && `· ${items.length}`}
+        </div>
+        <Btn onClick={()=>{ if(open){setOpen(false);setEditId(null);setForm(EMPTY_PLAN_FORM);} else setOpen(true); }}
+          variant={open?'ghost':'gold'} size='sm'>{open ? 'Отмена' : '+ Своя запись'}</Btn>
+      </div>
+
+      {open && (
+        <div style={{marginBottom:14,padding:14,background:'rgba(212,175,55,0.07)',borderRadius:10,border:`1px solid rgba(212,175,55,0.35)`}}>
+          <Field label="Что планируется">
+            <Inp value={form.title} onChange={e=>setForm(p=>({...p,title:e.target.value}))} placeholder="Например: замена масла и фильтров"/>
+          </Field>
+          <Field label="Тип">
+            <div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:6}}>
+              {PLAN_TYPES.map(t => (
+                <button key={t.id} onClick={()=>setForm(p=>({...p,type:p.type===t.id?'':t.id}))}
+                  style={{padding:'8px 2px',borderRadius:8,cursor:'pointer',textAlign:'center',
+                    border:`1.5px solid ${form.type===t.id?C.gold:C.lineS}`,
+                    background:form.type===t.id?'rgba(212,175,55,0.16)':'rgba(255,255,255,0.55)'}}>
+                  <div style={{fontSize:18}}>{t.emoji}</div>
+                  <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:9,color:form.type===t.id?C.goldDeep:C.text2,marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{t.label}</div>
+                </button>
+              ))}
+            </div>
+          </Field>
+          <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:10}}>
+            <Field label="Дата"><Inp type="date" value={form.date} onChange={e=>setForm(p=>({...p,date:e.target.value}))}/></Field>
+            <Field label="Время"><Inp type="time" value={form.time} onChange={e=>setForm(p=>({...p,time:e.target.value}))}/></Field>
+          </div>
+          <Field label="Или при пробеге (км)">
+            <Inp type="number" value={form.mileage} onChange={e=>setForm(p=>({...p,mileage:e.target.value}))} placeholder={curKm ? String(curKm + 5000) : '95000'}/>
+          </Field>
+          <Field label="Заметка">
+            <textarea value={form.notes} onChange={e=>setForm(p=>({...p,notes:e.target.value}))} rows={2}
+              placeholder="Сервис, запчасти, стоимость…"
+              style={{width:'100%',boxSizing:'border-box',padding:'11px 14px',border:`1.5px solid ${C.line}`,borderRadius:8,
+                background:'rgba(250,243,224,0.85)',fontFamily:"'Crimson Pro',serif",fontSize:16,color:C.text1,outline:'none',resize:'vertical'}}/>
+          </Field>
+          <Btn onClick={save} style={{width:'100%'}}>{editId ? '💾 Сохранить изменения' : '💾 Добавить в план'}</Btn>
+          <div style={{fontFamily:"'Crimson Pro',serif",fontSize:14,color:C.text3,marginTop:8,textAlign:'center'}}>
+            С датой — попадёт в «Сегодня», «Расписание» и придёт push-напоминание
+          </div>
+        </div>
+      )}
+
+      {sorted.length === 0 && !open && (
+        <div style={{fontFamily:"'Crimson Pro',serif",fontSize:15,fontStyle:'italic',color:C.text3,padding:'4px 2px 8px'}}>
+          Пока нет своих записей. Добавьте плановое ТО вручную или из рекомендаций ИИ ниже.
+        </div>
+      )}
+
+      {sorted.map(item => {
+        const d = item.date ? daysLeft(item.date) : null;
+        const kmLeft = item.mileage && curKm ? Number(item.mileage) - curKm : null;
+        const hot = (d !== null && d <= 7) || (kmLeft !== null && kmLeft <= 500);
+        return (
+          <div key={item.id} style={{display:'flex',gap:10,padding:'10px 12px',borderRadius:8,marginBottom:8,alignItems:'flex-start',
+            background: hot ? 'rgba(107,16,16,0.06)' : 'rgba(255,255,255,0.55)',
+            border:`1px solid ${hot ? 'rgba(107,16,16,0.22)' : C.lineS}`}}>
+            <span style={{fontSize:22,flexShrink:0}}>{item.emoji}</span>
+            <div style={{flex:1,minWidth:0}} onClick={()=>startEdit(item)}>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:16,fontWeight:700,color:hot?C.error:C.navy}}>{item.title}</div>
+              <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:4,fontFamily:"'JetBrains Mono',monospace",fontSize:12,color:C.text2}}>
+                {item.date && <span>📅 {fmtDate(item.date)}{item.time ? ` ${item.time}` : ''}{d!==null && ` · ${d<0?`просрочено ${-d} дн.`:d===0?'сегодня':`через ${d} дн.`}`}</span>}
+                {item.mileage && <span>📍 {Number(item.mileage).toLocaleString('ru-RU')} км{kmLeft!==null && ` · ${kmLeft<=0?'пора':`осталось ${kmLeft.toLocaleString('ru-RU')}`}`}</span>}
+              </div>
+              {item.notes && <div style={{fontFamily:"'Crimson Pro',serif",fontSize:15,color:C.text2,marginTop:4,lineHeight:1.5}}>{item.notes}</div>}
+            </div>
+            <div style={{display:'flex',flexDirection:'column',gap:6,flexShrink:0}}>
+              <Btn onClick={()=>markDone(item)} variant='primary' size='sm'>✓</Btn>
+              <Btn onClick={()=>remove(item)} variant='danger' size='sm'>✕</Btn>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function AiMaintenancePlanner({ profile, tasks, setTasks, notify }) {
   const [plan, setPlan] = useState(() => {
     try { return JSON.parse(localStorage.getItem('ld_car_ai_plan')||'null'); } catch { return null; }
@@ -666,14 +855,13 @@ function AiMaintenancePlanner({ profile, tasks, setTasks, notify }) {
     } finally { setLoading(false); }
   };
 
+  const [prefill, setPrefill] = useState(null);
+  // Пункт из рекомендаций ИИ → в форму «Своя запись», чтобы выбрать дату (без дублей и без задач без даты)
   const addToTasks = (item, deadline) => {
-    setTasks(p => [...p, {
-      id:Date.now(), title:item.title, section:'car',
-      freq:'once', priority:'h', preferredTime:'10:00',
-      dueDate:deadline||'', doneDate:'', notes:item.desc,
-      isCarEvent:true,
-    }]);
-    notify?.(`✅ "${item.title}" добавлено в задачи`);
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(String(deadline||'').trim()) ? String(deadline).trim() : '';
+    const km = String(item.mileage||'').replace(/[^0-9]/g,'');
+    setPrefill({ title:item.title||'', notes:item.desc||'', date:iso, mileage: km.length>=3 ? km : '' });
+    notify?.('Выберите дату и нажмите «Добавить в план»');
   };
 
   return (
@@ -698,17 +886,24 @@ function AiMaintenancePlanner({ profile, tasks, setTasks, notify }) {
           <div>
             <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:9,
               letterSpacing:3,color:C.text3,textTransform:'uppercase',marginBottom:3}}>
-              Искусственный интеллект
+              Свои записи и ИИ
             </div>
             <div style={{fontFamily:"'Cinzel',serif",fontSize:18,fontWeight:700,
               color:C.navy,letterSpacing:2,textTransform:'uppercase'}}>
-              🤖 План ТО
+              🗓 План ТО
             </div>
           </div>
           <Btn onClick={generate} disabled={loading} variant='primary' size='sm'>
             {loading ? '⏳...' : plan ? '🔄 Обновить' : '✨ Составить'}
           </Btn>
         </div>
+
+        <ManualPlan profile={profile} setTasks={setTasks} notify={notify}
+          prefill={prefill} onPrefillUsed={()=>setPrefill(null)}/>
+
+        <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,letterSpacing:2,
+          color:C.navyMid,textTransform:'uppercase',margin:'6px 0 10px',paddingTop:12,
+          borderTop:`1px dashed ${C.lineS}`}}>🤖 Рекомендации ИИ</div>
 
         {loading && (
           <div style={{textAlign:'center',padding:'24px 0',
@@ -743,7 +938,7 @@ function AiMaintenancePlanner({ profile, tasks, setTasks, notify }) {
                       <div style={{fontFamily:"'Crimson Pro',serif",fontSize:16,color:C.text2,marginTop:5,lineHeight:1.6}}>{item.desc}</div>
                       {item.deadline && <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:10,color:C.error,marginTop:4}}>до {item.deadline}</div>}
                     </div>
-                    <Btn onClick={()=>addToTasks(item,item.deadline)} variant='danger' size='sm'>+ Задача</Btn>
+                    <Btn onClick={()=>addToTasks(item,item.deadline)} variant='danger' size='sm'>+ В план</Btn>
                   </div>
                 ))}
               </div>
@@ -768,7 +963,7 @@ function AiMaintenancePlanner({ profile, tasks, setTasks, notify }) {
                         {item.mileage && <span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:12,color:C.text3}}>📍 {item.mileage}</span>}
                       </div>
                     </div>
-                    <Btn onClick={()=>addToTasks(item)} variant='ghost' size='sm'>+ Задача</Btn>
+                    <Btn onClick={()=>addToTasks(item)} variant='ghost' size='sm'>+ В план</Btn>
                   </div>
                 ))}
               </div>
@@ -789,7 +984,7 @@ function AiMaintenancePlanner({ profile, tasks, setTasks, notify }) {
                       <div style={{fontFamily:"'Cinzel',serif",fontSize:17,color:C.warn,fontWeight:700}}>{item.title}</div>
                       <div style={{fontFamily:"'Crimson Pro',serif",fontSize:16,color:C.text2,marginTop:5,lineHeight:1.6}}>{item.desc}</div>
                     </div>
-                    <Btn onClick={()=>addToTasks(item)} variant='ghost' size='sm'>+ Задача</Btn>
+                    <Btn onClick={()=>addToTasks(item)} variant='ghost' size='sm'>+ В план</Btn>
                   </div>
                 ))}
               </div>

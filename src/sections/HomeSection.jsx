@@ -2,6 +2,7 @@
 import { useState, useMemo } from 'react';
 import { useApp } from '../store/AppContext';
 import { openGoogleCalendar } from '../utils/googleCalendar';
+import { aiFetch } from '../services/onDeviceAI';
 
 const C = {
   navy:'#0A2540', navyMid:'#1E3A5F',
@@ -116,7 +117,7 @@ function TaskRow({ task, today, onToggle, onDelete, onEdit, onUpdate }) {
             <span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:due?C.navyMid:C.text3,letterSpacing:0.5}}>{freqLabel(task.freq)}</span>
             {task.preferredTime&&<span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:C.gold,letterSpacing:0.5}}>⏰ {task.preferredTime}</span>}
             {task.dueDate&&<span style={{fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:C.navyMid,letterSpacing:0.5}}>📅 {new Date(task.dueDate+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span>}
-            {!done&&task.dueDate&&<span onClick={e=>{e.stopPropagation();openGoogleCalendar(task.title,task.dueDate,task.preferredTime,task.notes||'');}}
+            {!done&&task.dueDate&&<span onClick={e=>{e.stopPropagation();openGoogleCalendar(task.title,task.dueDate,task.preferredTime,task.notes||'',60,task);}}
               title="Добавить в Google Calendar" style={{cursor:'pointer',fontSize:12,opacity:0.6}}>📆</span>}
             {task.notes&&<span style={{fontFamily:"'Crimson Pro',serif",fontSize:13,color:C.text3,fontStyle:'italic'}}>{task.notes.slice(0,35)}</span>}
           </div>
@@ -521,7 +522,7 @@ function AiHomeCard({ profile, notify }) {
   "products": ["рекомендованное средство 1 с описанием","средство 2"],
   "upgrade": ["что стоит купить с объяснением пользы 1","покупка 2"]
 }`;
-      const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:'Ты эксперт по организации быта. Отвечай ТОЛЬКО валидным JSON.',user:prompt,maxTokens:1200})});
+      const r=await aiFetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:'Ты эксперт по организации быта. Отвечай ТОЛЬКО валидным JSON.',user:prompt,maxTokens:1200})});
       const d=await r.json();
       const parsed=JSON.parse(d.text.replace(/```json|```/g,'').trim());
       setResult(parsed);

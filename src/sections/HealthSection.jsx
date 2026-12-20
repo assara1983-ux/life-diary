@@ -12,6 +12,7 @@ import { openGoogleCalendar } from '../utils/googleCalendar';
 import { PoseIllustration } from '../components/health/PoseIllustration';
 import { BreathingDiagram } from '../components/health/BreathingDiagram';
 import { ELEMENT_NUTRITION, CHRONO_ADVICE, ACTIVITY_ADVICE, ENERGY_RECOVERY } from '../data/healthRecommendations';
+import { aiFetch } from '../services/onDeviceAI';
 
 // ─── УТИЛИТЫ ───
 function localDateStr(d = new Date()) {
@@ -532,7 +533,7 @@ export function HealthSection() {
 📊 ИТОГО: ~[сумма] ккал
 💡 СОВЕТ по стихии ${element}: [1 предложение]`;
     try {
-      const res  = await fetch('/api/ai', {
+      const res  = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ system, user: `Продукты которые есть дома: ${products}`, maxTokens: 600 }),
@@ -1345,7 +1346,7 @@ export function HealthSection() {
                       </div>
                     </div>
                     {!done && (dateLabel || t.preferredTime) && (
-                      <button onClick={()=>openGoogleCalendar(t.title, dateLabel||today, t.preferredTime, t.notes||'')}
+                      <button onClick={()=>openGoogleCalendar(t.title, dateLabel||today, t.preferredTime, t.notes||'', 60, t)}
                         title="Добавить в Google Calendar"
                         style={{ background:'none', border:'none', cursor:'pointer', fontSize:14, flexShrink:0, opacity:0.65 }}>
                         📆

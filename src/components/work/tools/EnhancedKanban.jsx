@@ -283,7 +283,7 @@ export function EnhancedKanban() {
                             </div>
                             {!done&&(
                               <button
-                                onClick={(e)=>{e.stopPropagation();openGoogleCalendar(task.title,dl,'',task.notes||'');}}
+                                onClick={(e)=>{e.stopPropagation();openGoogleCalendar(task.title,dl,'',task.notes||'',60,task);}}
                                 title="Добавить в Google Calendar"
                                 style={{background:'none',border:'none',cursor:'pointer',
                                   fontSize:13,padding:0,opacity:0.65}}>

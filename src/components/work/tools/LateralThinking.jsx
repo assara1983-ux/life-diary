@@ -1,6 +1,7 @@
 // src/components/work/tools/LateralThinking.jsx
 import { useState, useEffect } from 'react';
 import { useApp } from '../../../store/AppContext';
+import { aiFetch } from '../../../services/onDeviceAI';
 
 const PROMPTS = [
   'Что если посмотреть на эту проблему с точки зрения клиента или контрагента?',
@@ -68,7 +69,7 @@ export function LateralThinking() {
       : 'Контекст: работа бухгалтера в РК. ';
 
     try {
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

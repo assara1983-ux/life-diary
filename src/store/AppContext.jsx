@@ -2,6 +2,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { STORAGE_KEYS } from '../utils/migration';
 import { KGD_CATALOG, BNS_CATALOG } from '../data/reportsCatalog';
+import { dedupeTasks } from '../utils/taskDedupe';
 
 const AppContext = createContext(null);
 
@@ -91,7 +92,13 @@ export function AppProvider({ children }) {
     } catch (e) { console.error('Migration error:', e); }
   }, []);
 
-  const [tasks, setTasks] = useStorageState('ld_tasks_v3', []);
+  const [tasks, setTasksRaw] = useStorageState('ld_tasks_v3', []);
+  // Любое изменение задач проходит через защиту от дублей
+  const setTasks = useCallback((updater) => {
+    setTasksRaw(prev => dedupeTasks(typeof updater === 'function' ? updater(prev) : updater));
+  }, [setTasksRaw]);
+  // Однократная чистка уже накопившихся дублей при запуске
+  useEffect(() => { setTasks(p => p); }, [setTasks]);
   const [journal, setJournal] = useStorageState('ld_journal_v3', {});
   const [shopList, setShopList] = useStorageState('ld_shop_v3', []);
   const [petLog, setPetLog] = useStorageState('ld_petlog_v3', {});

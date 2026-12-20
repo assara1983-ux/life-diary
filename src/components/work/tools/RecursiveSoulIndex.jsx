@@ -1,6 +1,7 @@
 // src/components/work/tools/RecursiveSoulIndex.jsx
 import { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../../store/AppContext';
+import { aiFetch } from '../../../services/onDeviceAI';
 
 const QUESTIONS = [
   'Какое самое сильное эмоциональное состояние я испытываю сейчас при работе с документами?',
@@ -69,7 +70,7 @@ export function RecursiveSoulIndex() {
     ).filter(Boolean).join('\n\n');
 
     try {
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

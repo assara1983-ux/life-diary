@@ -1,6 +1,7 @@
 // src/components/work/tools/TaxAssistant.jsx
 import { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../../store/AppContext';
+import { aiFetch } from '../../../services/onDeviceAI';
 
 const QUICK_PROMPTS = [
   'Дедлайны по налогам для ИП в 2026 году',
@@ -41,7 +42,7 @@ export function TaxAssistant() {
     setLoading(true);
 
     try {
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ system: SYSTEM, user: msg, maxTokens: 1024 }),

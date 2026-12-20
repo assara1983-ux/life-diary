@@ -5,6 +5,7 @@ import { Onboarding } from './components/Onboarding';
 import { getMoon } from './utils/helpers';
 import { SyncPanel } from './components/SyncPanel';
 import { usePushDeadlineSync } from './hooks/usePushDeadlineSync';
+import { NotificationPrompt } from './components/NotificationPrompt';
 import './index.css';
 import { TodaySection }    from './sections/TodaySection';
 import { ScheduleSection } from './sections/ScheduleSection';
@@ -375,6 +376,7 @@ function HomeScreen({ onNavigate }) {
       </div>
 
       <SyncPanel />
+      <NotificationPrompt />
     </div>
   );
 }
@@ -548,6 +550,7 @@ function SectionScreen({ sectionId, onBack }) {
       </div>
 
       <SyncPanel />
+      <NotificationPrompt />
     </div>
   );
 }

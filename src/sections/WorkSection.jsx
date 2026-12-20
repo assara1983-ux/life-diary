@@ -8,6 +8,7 @@ import { T } from '../utils/theme';
 import { requestPermission, subscribeUser, sendPush } from '../utils/pushManager';
 import { openGoogleCalendar } from '../utils/googleCalendar';
 import { ToolsHub } from '../components/work/ToolsHub';
+import { aiFetch } from '../services/onDeviceAI';
 
 // ─── УТИЛИТЫ ───
 function localDateStr(date = new Date()) {
@@ -170,7 +171,7 @@ export function WorkSection() {
    • 1С 8.3 / Excel / Автоматизация
    • Тайм-менеджмент / Продуктивность`;
       const userPrompt = `Профиль: ${profile?.profession || 'Бухгалтер'}. Сгенерируй 3 рекомендации.`;
-      const res = await fetch('/api/ai', {
+      const res = await aiFetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ system: systemPrompt, user: userPrompt, maxTokens: 2048 })
@@ -545,7 +546,7 @@ export function WorkSection() {
                     </div>
                     <div style={{display:'flex',gap:8,flexShrink:0,paddingTop:2}}>
                       {!done&&hasDeadline&&(
-                        <button onClick={()=>openGoogleCalendar(t.title,t.deadline,t.preferredTime,t.notes||'')}
+                        <button onClick={()=>openGoogleCalendar(t.title,t.deadline,t.preferredTime,t.notes||'',60,t)}
                           title="Добавить в Google Calendar"
                           style={{cursor:'pointer',fontSize:11,fontWeight:600,display:'flex',alignItems:'center',gap:3,
                             padding:'4px 9px',borderRadius:12,border:'1px solid rgba(66,133,244,0.35)',

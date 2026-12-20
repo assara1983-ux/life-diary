@@ -28,10 +28,11 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: '/assets/avatars-icons/female-avatar.png',
-    badge: '/assets/avatars-icons/female-avatar.png',
+    icon: '/icon-192.png',
+    badge: '/badge-96.png',
     vibrate: [100, 50, 100],
-    tag: data.tag || 'reminder',
+    tag: data.tag || ('reminder-' + Date.now()),
+    renotify: true,
     data: { url: data.url || '/' },
     requireInteraction: false,
   };

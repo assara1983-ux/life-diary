@@ -2,6 +2,7 @@
 import { useState, useMemo } from 'react';
 import { useApp } from '../store/AppContext';
 import { openGoogleCalendar } from '../utils/googleCalendar';
+import { aiFetch } from '../services/onDeviceAI';
 
 const C = {
   navy:'#0A2540', navyMid:'#1E3A5F',
@@ -319,7 +320,7 @@ export function BeautySection() {
       const procs=beautyTasks.map(t=>t.title).join(', ')||'не выбраны';
       const season=['зима','зима','весна','весна','весна','лето','лето','лето','осень','осень','осень','зима'][new Date().getMonth()];
       const prompt=`Составь персональные рекомендации по уходу.\nПрофиль: ${profile.name||'—'}, ${profile.gender||'—'}, ${profile.age||'—'} лет.\nТип кожи: ${profile.skinType||'—'}. Тип волос: ${profile.hairType||'—'}.\nТКМ: температура ${profile.tcmTemp||'—'}, влажность ${profile.tcmMoisture||'—'}.\nПроцедуры: ${procs}. Сезон: ${season}.\n\nОтветь ТОЛЬКО JSON (без markdown):\n{"sections":[{"title":"💧 Базовый уход","items":["конкретный совет 1","совет 2","совет 3"]},{"title":"✨ Усиление эффекта","items":["..."]},{"title":"🌿 ТКМ и сезон","items":["..."]},{"title":"⚠️ Чего избегать","items":["..."]},{"title":"🎯 Приоритеты месяца","items":["..."]}],"summary":"2-3 предложения персонального вывода"}`;
-      const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:'Ты косметолог-эксперт. Отвечай ТОЛЬКО валидным JSON.',user:prompt,maxTokens:1200})});
+      const r=await aiFetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:'Ты косметолог-эксперт. Отвечай ТОЛЬКО валидным JSON.',user:prompt,maxTokens:1200})});
       const d=await r.json();
       const parsed=JSON.parse(d.text.replace(/```json|```/g,'').trim());
       setAiRec(parsed);
@@ -503,7 +504,7 @@ export function BeautySection() {
                       🔁 Периодичность {editingId===task.id?'▲':'▼'}
                     </button>
                     {!done&&(
-                      <button onClick={()=>openGoogleCalendar(task.title,nextOccurrenceDate(task,today),task.preferredTime,task.notes||'')}
+                      <button onClick={()=>openGoogleCalendar(task.title,nextOccurrenceDate(task,today),task.preferredTime,task.notes||'',60,task)}
                         style={{padding:'8px 12px',borderRadius:8,cursor:'pointer',
                           border:'1px solid rgba(66,133,244,0.35)',background:'rgba(66,133,244,0.10)',
                           color:'#3367D6',fontFamily:"'JetBrains Mono',monospace",fontSize:12,fontWeight:600}}>
