@@ -1,6 +1,8 @@
 // api/ai.js — Vercel Serverless Function
-// Основной провайдер: Groq (llama-3.3-70b) — 14400 req/день бесплатно
-// Фолбэк: Gemini 2.0 Flash
+// Основной провайдер: Google Gemini (та же модель, что в ИИ-ответах Google).
+//   Модели по очереди: GEMINI_MODEL (если задана) → gemini-3.5-flash → gemini-3.1-flash-lite.
+//   (gemini-2.0-flash Google отключил 1 июня 2026.)
+// Запасной: Groq (llama-3.3-70b), если Gemini недоступен или нет ключа.
 
 async function askGroq(system, user, maxTokens, apiKey) {
   const messages = [];
@@ -28,31 +30,47 @@ async function askGroq(system, user, maxTokens, apiKey) {
   return text.trim();
 }
 
-async function askGemini(system, user, maxTokens, apiKey) {
-  const contents = [];
-  if (system) {
-    contents.push({ role: 'user', parts: [{ text: `Инструкции: ${system}` }] });
-    contents.push({ role: 'model', parts: [{ text: 'Понял. Отвечаю строго по базе знаний.' }] });
-  }
-  contents.push({ role: 'user', parts: [{ text: user }] });
+const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-3.1-flash-lite'].filter(Boolean);
+
+async function askGeminiModel(model, system, user, maxTokens, apiKey) {
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: user }] }],
+    generationConfig: { maxOutputTokens: maxTokens, temperature: 0.2 },
+  };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents,
-        generationConfig: { maxOutputTokens: maxTokens, temperature: 0.1 }
-      })
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(body),
     }
   );
-
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || `Gemini error ${response.status}`);
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!response.ok) {
+    const err = new Error(data.error?.message || `Gemini error ${response.status}`);
+    err.status = response.status;
+    throw err;
+  }
+  const text = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
   if (!text) throw new Error('Пустой ответ от Gemini');
-  return text.trim();
+  return text;
+}
+
+async function askGemini(system, user, maxTokens, apiKey) {
+  let lastErr;
+  for (const model of GEMINI_MODELS) {
+    try {
+      return { text: await askGeminiModel(model, system, user, maxTokens, apiKey), model };
+    } catch (e) {
+      lastErr = e;
+      // Неверный ключ — другие модели не помогут
+      if (e.status === 400 && /api key/i.test(e.message)) break;
+      if (e.status === 401 || e.status === 403) break;
+    }
+  }
+  throw lastErr || new Error('Gemini недоступен');
 }
 
 export default async function handler(req, res) {
@@ -72,30 +90,27 @@ export default async function handler(req, res) {
   // Нет ни одного ключа
   if (!groqKey && !geminiKey) {
     return res.status(200).json({
-      text: 'AI недоступен. Добавьте GROQ_API_KEY в настройках Vercel.'
+      text: 'AI недоступен. Добавьте GEMINI_API_KEY (или GROQ_API_KEY) в настройках Vercel.'
     });
   }
 
-  // Пробуем Groq первым
-  if (groqKey) {
+  // 1. Gemini (Google)
+  if (geminiKey) {
     try {
-      const text = await askGroq(system, user, maxTokens, groqKey);
-      return res.status(200).json({ text, provider: 'groq' });
+      const { text, model } = await askGemini(system, user, maxTokens, geminiKey);
+      return res.status(200).json({ text, provider: 'gemini', model });
     } catch (err) {
-      console.warn('Groq failed, falling back to Gemini:', err.message);
-      // Если Groq упал и Gemini нет — вернуть ошибку
-      if (!geminiKey) {
-        return res.status(200).json({ text: `Ошибка AI: ${err.message}` });
-      }
+      console.warn('Gemini failed, falling back to Groq:', err.message);
+      if (!groqKey) return res.status(200).json({ text: `Ошибка AI: ${err.message}` });
     }
   }
 
-  // Фолбэк на Gemini
+  // 2. Groq (запасной)
   try {
-    const text = await askGemini(system, user, maxTokens, geminiKey);
-    return res.status(200).json({ text, provider: 'gemini' });
+    const text = await askGroq(system, user, maxTokens, groqKey);
+    return res.status(200).json({ text, provider: 'groq' });
   } catch (err) {
-    console.error('Gemini fallback also failed:', err.message);
+    console.error('Groq failed:', err.message);
     return res.status(200).json({ text: `Ошибка AI: ${err.message}` });
   }
 }
