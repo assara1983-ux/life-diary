@@ -560,7 +560,7 @@ function AppContent() {
   const { profile, sections, setSections, tasks } = useApp();
   const [active, setActive] = useState(null);
 
-  usePushDeadlineSync(tasks);
+  usePushDeadlineSync(tasks, profile);
 
   useEffect(() => {
     if (!profile) return;

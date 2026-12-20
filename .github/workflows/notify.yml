@@ -1,0 +1,22 @@
+# Фоновые push-напоминания Life Diary.
+# Каждые 10 минут вызывает /api/notify: сервер сам решает, кому пора отправить
+# напоминание «через N минут», утреннее оповещение или дедлайн.
+# Повторный вызов безопасен — каждое уведомление уходит один раз.
+# GitHub может запускать расписание с задержкой в несколько минут — поэтому
+# напоминание отправляется в окне за 30 минут до события.
+name: Push-напоминания
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Проверить события и отправить уведомления
+        run: |
+          curl -sS --max-time 90 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            https://life-diary-ochre.vercel.app/api/notify || true

@@ -42,6 +42,36 @@ function cleanDigest(list) {
     }));
 }
 
+const str = (v, n) => String(v ?? '').slice(0, n);
+
+function cleanDays(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.date))
+    .slice(0, 31)
+    .map(d => ({
+      date: d.date,
+      weekday: str(d.weekday, 20), dateLabel: str(d.dateLabel, 30),
+      moonDay: Number(d.moonDay) || 0, moonPhase: str(d.moonPhase, 40),
+      moonRec: str(d.moonRec, 160), moonForbid: str(d.moonForbid, 160),
+      workDay: !!d.workDay,
+      events: (Array.isArray(d.events) ? d.events : []).slice(0, 6).map(x => str(x, 100)),
+      deadlines: (Array.isArray(d.deadlines) ? d.deadlines : []).slice(0, 4).map(x => str(x, 100)),
+      count: Number(d.count) || 0,
+      items: (Array.isArray(d.items) ? d.items : []).slice(0, 5).map(x => str(x, 100)),
+    }));
+}
+
+function cleanProfile(p) {
+  if (!p || typeof p !== 'object') return null;
+  return {
+    name: str(p.name, 30), zodiac: str(p.zodiac, 20), eastern: str(p.eastern, 20),
+    chronotype: str(p.chronotype, 30), wake: str(p.wake, 5),
+    workStart: str(p.workStart, 5), workEnd: str(p.workEnd, 5),
+    goals: (Array.isArray(p.goals) ? p.goals : []).slice(0, 6).map(x => str(x, 30)),
+  };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -54,7 +84,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { subscription, clientId, events, digest, deadlines, tz } = req.body || {};
+    const { subscription, clientId, events, digest, days, profile, deadlines, tz } = req.body || {};
     if (!subscription || !subscription.endpoint) return res.status(400).json({ error: 'Invalid subscription data' });
     if (!clientId) return res.status(400).json({ error: 'Missing clientId' });
 
@@ -74,13 +104,15 @@ export default async function handler(req, res) {
       subscription,
       events: cleanEvents([...(Array.isArray(events) ? events : []), ...legacy]),
       digest: cleanDigest(digest),
+      days: cleanDays(days),
+      profile: cleanProfile(profile),
       tz: typeof tz === 'string' ? tz.slice(0, 60) : 'Asia/Almaty',
       notified,
       updatedAt: new Date().toISOString(),
     };
 
     await redis('SET', key, JSON.stringify(record), 'EX', '5184000'); // 60 дней
-    return res.status(200).json({ ok: true, events: record.events.length, digestDays: record.digest.length });
+    return res.status(200).json({ ok: true, events: record.events.length, days: record.days.length });
   } catch (e) {
     console.error('save-subscription error:', e.message);
     return res.status(200).json({ ok: false, message: 'Failed to save subscription' });

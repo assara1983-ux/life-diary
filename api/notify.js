@@ -1,12 +1,18 @@
 // api/notify.js
-// Vercel Cron — раз в день (vercel.json: 02:00 UTC = 07:00 по Алматы).
-// Для каждого устройства проверяет снимок событий и присылает push:
-//   • deadline — за 3 и 2 дня, в день дедлайна и каждый день, пока не выполнено;
-//   • event    — накануне и в день события (ТО, врач, документы, поездки…);
-//   • сводка   — одно уведомление со списком ежедневных дел на сегодня.
-// Каждое уведомление отправляется один раз (история в поле notified).
+// Запускается часто: каждые ~10 минут (GitHub Actions, .github/workflows/notify.yml)
+// и раз в день из Vercel Cron как подстраховка. Повторный запуск безопасен:
+// каждое уведомление отправляется один раз (история в поле notified).
+//
+// Для каждого устройства, по его часовому поясу:
+//   • 07:00–12:00 — персональное утреннее оповещение: день, луна, что лучше делать
+//     и чего избегать (по профилю, текст пишет Gemini; если ИИ недоступен — готовый
+//     текст из лунного календаря), события сегодня и завтра, дедлайны, дела;
+//   • за 15–30 минут до события со временем — «⏰ Через N мин»;
+//   • дедлайны — за 3 и 2 дня, в день срока и каждый день, пока не выполнено (с 07:00).
 
-export const config = { maxDuration: 30 };
+import { askGemini, askGroq } from './ai.js';
+
+export const config = { maxDuration: 60 };
 
 const UPSTASH_URL   = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -52,13 +58,26 @@ async function sendPush(subscription, payload) {
   }
 }
 
-function todayIn(tz) {
+function localNow(tz) {
   try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'Asia/Almaty', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz || 'Asia/Almaty', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date()).map(p => [p.type, p.value]));
+    return { today: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
   } catch {
-    return new Date().toISOString().split('T')[0];
+    const d = new Date();
+    return { today: d.toISOString().split('T')[0], minutes: d.getUTCHours() * 60 + d.getUTCMinutes() };
   }
 }
+
+function addDaysStr(dateStr, n) {
+  const d = new Date(dateStr + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().split('T')[0];
+}
+
+const MORNING_FROM = 7 * 60, MORNING_TO = 12 * 60, DAY_TO = 22 * 60;
+const SOON_WINDOW = 30; // минут до события
 
 function daysBetween(fromStr, toStr) {
   return Math.round((new Date(toStr + 'T00:00:00Z') - new Date(fromStr + 'T00:00:00Z')) / 86400000);
@@ -71,14 +90,101 @@ function plural(n, one, few, many) {
   return many;
 }
 
-export function planFor(record, today) {
+function fallbackAdvice(day) {
+  return `✅ ${day.moonRec}\n⛔ ${day.moonForbid}`;
+}
+
+async function writeAdvice(record, day) {
+  const p = record.profile || {};
+  const who = [
+    p.zodiac && `знак зодиака ${p.zodiac}`, p.eastern && `восточный знак ${p.eastern}`,
+    p.chronotype && `хронотип ${p.chronotype}`, p.goals?.length && `цели: ${p.goals.join(', ')}`,
+  ].filter(Boolean).join('; ');
+  const system = 'Ты — помощник дневника Life Diary. Пишешь короткий утренний совет на день по-русски. ' +
+    'Тон тёплый, без эзотерического пафоса и без медицинских советов. Строго две строки, без вступлений и заголовков:\n' +
+    '✅ Лучше: (1–2 конкретных совета, до 90 символов)\n⛔ Избегать: (1–2 пункта, до 70 символов)';
+  const user = `День: ${day.weekday}, ${day.dateLabel}. ${day.workDay ? 'Рабочий день' : 'Выходной'}.\n` +
+    `Луна: ${day.moonDay}-й лунный день, ${day.moonPhase}. Традиционно: делать — ${day.moonRec} Избегать — ${day.moonForbid}\n` +
+    (who ? `Профиль: ${who}.\n` : '') +
+    (day.events?.length ? `События сегодня: ${day.events.join('; ')}.\n` : '') +
+    (day.deadlines?.length ? `Дедлайны сегодня: ${day.deadlines.join('; ')}.\n` : '') +
+    (day.count ? `Обычных дел: ${day.count}.\n` : '') +
+    'Учти профиль, луну и план дня.';
+  try {
+    let text;
+    if (process.env.GEMINI_API_KEY) text = (await askGemini(system, user, 300, process.env.GEMINI_API_KEY)).text;
+    else if (process.env.GROQ_API_KEY) text = await askGroq(system, user, 300, process.env.GROQ_API_KEY);
+    text = String(text || '').replace(/\*\*/g, '').trim();
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 2);
+    if (lines.length === 2 && text.length < 320) return lines.join('\n');
+  } catch (e) {
+    console.warn('advice AI failed:', e.message);
+  }
+  return fallbackAdvice(day);
+}
+
+async function morningBrief(record, today) {
+  const day = (record.days || []).find(d => d.date === today);
+  if (!day) return null;
+  const tomorrow = (record.days || []).find(d => d.date === addDaysStr(today, 1));
+  const name = record.profile?.name ? `, ${record.profile.name}` : '';
+  const wd = day.weekday ? day.weekday[0].toUpperCase() + day.weekday.slice(1) : '';
+
+  const lines = [`${day.moonPhase} · ${day.moonDay}-й лунный день`, await writeAdvice(record, day)];
+  if (day.deadlines?.length) lines.push(`🚨 Срок сегодня: ${day.deadlines.join(', ')}`);
+  if (day.events?.length) lines.push(`📅 Сегодня: ${day.events.join(', ')}`);
+  if (day.count) lines.push(`📋 Дел: ${day.count} — ${day.items.slice(0, 3).join(', ')}${day.count > 3 ? '…' : ''}`);
+  if (tomorrow?.events?.length) lines.push(`🔔 Завтра: ${tomorrow.events.slice(0, 2).join(', ')}`);
+
+  return {
+    key: `brief:${today}`,
+    payload: { title: `☀️ Доброе утро${name}! ${wd}, ${day.dateLabel}`, body: lines.join('\n').slice(0, 600), tag: `brief-${today}`, url: '/' },
+  };
+}
+
+function legacyDigest(record, today) {
+  const dg = (record.digest || []).find(d => d.date === today);
+  if (!dg || !dg.count) return null;
+  const more = dg.count > dg.items.length ? `\n…и ещё ${dg.count - dg.items.length}` : '';
+  return {
+    key: `digest:${today}`,
+    payload: { title: `☀️ Сегодня в плане: ${dg.count} ${plural(dg.count, 'дело', 'дела', 'дел')}`, body: dg.items.join('\n') + more, tag: `digest-${today}`, url: '/' },
+  };
+}
+
+/** Что отправить этому устройству прямо сейчас. Ленивая генерация утреннего текста. */
+export function planFor(record, now) {
+  const { today, minutes } = typeof now === 'string' ? { today: now, minutes: 8 * 60 } : now;
   const out = [];
   const events = record.events || (record.deadlines || []).map(d => ({ ...d, kind: 'deadline' }));
+  const newMode = Array.isArray(record.days) && record.days.length > 0;
+  const daytime = minutes >= MORNING_FROM && minutes < DAY_TO;
+
+  // 1. Утреннее оповещение
+  if (minutes >= MORNING_FROM && minutes < MORNING_TO) {
+    if (newMode) out.push({ key: `brief:${today}`, lazy: () => morningBrief(record, today) });
+    else { const d = legacyDigest(record, today); if (d) out.push(d); }
+  }
 
   for (const e of events) {
     if (!e.date) continue;
     const days = daysBetween(today, e.date);
-    const at = e.time ? ` в ${e.time}` : '';
+
+    // 2. Напоминание за 15–30 минут до события со временем
+    if (e.kind === 'event' && days === 0 && e.time) {
+      const [h, m] = e.time.split(':').map(Number);
+      const until = h * 60 + m - minutes;
+      if (until > 0 && until <= SOON_WINDOW) {
+        out.push({
+          key: `${e.id}:soon`,
+          payload: { title: `⏰ Через ${until} мин · ${e.time}`, body: e.title, tag: `soon-${e.id}`, url: e.url || '/' },
+        });
+      }
+    }
+
+    if (!daytime) continue;
+
+    // 3. Дедлайны
     if (e.kind === 'deadline') {
       if (!(days === 3 || days === 2 || days <= 0)) continue;
       const label = days === 0 ? 'сегодня' : days > 0 ? `через ${days} ${plural(days, 'день', 'дня', 'дней')}` : `просрочено на ${-days} ${plural(-days, 'день', 'дня', 'дней')}`;
@@ -86,22 +192,17 @@ export function planFor(record, today) {
         key: `${e.id}:${e.date}:${days <= 0 ? `d${days}` : days}`,
         payload: { title: `${days <= 0 ? '🚨' : '⚠️'} Дедлайн ${label}`, body: e.title, tag: `deadline-${e.id}`, url: e.url || '/' },
       });
-    } else {
-      if (days !== 0 && days !== 1) continue;
+      continue;
+    }
+
+    // 4. Старые клиенты без утреннего брифинга: накануне и в день
+    if (!newMode && (days === 0 || days === 1)) {
+      const at = e.time ? ` в ${e.time}` : '';
       out.push({
         key: `${e.id}:${e.date}:${days}`,
         payload: { title: days === 0 ? `📅 Сегодня${at}` : `🔔 Завтра${at}`, body: e.title, tag: `event-${e.id}`, url: e.url || '/' },
       });
     }
-  }
-
-  const dg = (record.digest || []).find(d => d.date === today);
-  if (dg && dg.count > 0) {
-    const more = dg.count > dg.items.length ? `\n…и ещё ${dg.count - dg.items.length}` : '';
-    out.push({
-      key: `digest:${today}`,
-      payload: { title: `☀️ Сегодня в плане: ${dg.count} ${plural(dg.count, 'дело', 'дела', 'дел')}`, body: dg.items.join('\n') + more, tag: `digest-${today}`, url: '/' },
-    });
   }
   return out;
 }
@@ -126,14 +227,20 @@ export default async function handler(req, res) {
       try { record = JSON.parse(got.result); } catch { continue; }
       if (!record.subscription) continue;
 
-      const today = todayIn(record.tz);
+      const now = localNow(record.tz);
       const notified = new Set(record.notified || []);
       let changed = false, gone = false;
 
-      for (const item of planFor(record, today)) {
+      for (const item of planFor(record, now)) {
         planned++;
         if (notified.has(item.key)) continue;
-        const r = await sendPush(record.subscription, item.payload);
+        let payload = item.payload;
+        if (item.lazy) {
+          const built = await item.lazy();
+          if (!built) continue;
+          payload = built.payload;
+        }
+        const r = await sendPush(record.subscription, payload);
         if (r.ok) { sent++; notified.add(item.key); changed = true; }
         else if (r.statusCode === 404 || r.statusCode === 410) { gone = true; break; }
         else failed++;

@@ -11,15 +11,19 @@
 //       • дедлайны/отчёты — за 3 и 2 дня, в день и каждый день, пока не выполнено;
 //       • разовые и редкие события (ТО, врач, документы…) — накануне и в день;
 //       • ежедневные дела — одной утренней сводкой, без спама.
-//  3. Пока приложение открыто — дополнительно напоминание за 15 минут до события со временем.
+//  3. Сервер проверяет события каждые ~10 минут (GitHub Actions → /api/notify) и шлёт
+//     напоминание за 15–30 минут до события со временем — даже если приложение
+//     свёрнуто или закрыто.
+//  4. Утром — персональное оповещение: день, луна, что лучше делать и чего избегать,
+//     план на день (по профилю пользователя).
 
 import { useEffect, useRef } from 'react';
 import { subscribeUser, registerServiceWorker } from '../utils/pushManager';
 import { localDateStr, isDueOnDay, taskDate, significance } from '../utils/scheduleUtils';
+import { dayContext, profileBrief } from '../utils/dayInfo';
 
 const EVENT_HORIZON_DAYS = 30;
 const DIGEST_HORIZON_DAYS = 14;
-const LOCAL_LEAD_MIN = 15;
 
 function getClientId() {
   let id = localStorage.getItem('ld_push_client_id');
@@ -39,7 +43,7 @@ function cleanTitle(t) {
 }
 
 /** Снимок событий для сервера. */
-export function buildPushSnapshot(tasks, now = new Date()) {
+export function buildPushSnapshot(tasks, now = new Date(), profile = null) {
   const events = [];
   const digest = {};
   const seen = new Set();
@@ -76,12 +80,26 @@ export function buildPushSnapshot(tasks, now = new Date()) {
     events.push({ id: String(t.id), kind: 'deadline', title: cleanTitle(t.title), date, time: t.preferredTime || '', url: '/' });
   }
 
-  const digestList = Object.entries(digest).map(([date, items]) => {
-    const sorted = items.sort();
-    return { date, count: sorted.length, items: sorted.slice(0, 5) };
-  });
+  // Контекст каждого дня на 14 дней вперёд — для утреннего оповещения
+  const days = [];
+  for (let i = 0; i < DIGEST_HORIZON_DAYS; i++) {
+    const d = new Date(now); d.setDate(now.getDate() + i);
+    const dStr = localDateStr(d);
+    const routine = (digest[dStr] || []).sort();
+    const dayEvents = events.filter(e => e.kind === 'event' && e.date === dStr)
+      .map(e => `${e.time ? e.time + ' ' : ''}${e.title}`).sort();
+    const dueDeadlines = events.filter(e => e.kind === 'deadline' && e.date === dStr).map(e => e.title);
+    days.push({
+      date: dStr,
+      ...dayContext(profile, d),
+      events: dayEvents.slice(0, 6),
+      deadlines: dueDeadlines.slice(0, 4),
+      count: routine.length,
+      items: routine.slice(0, 5),
+    });
+  }
 
-  return { events, digest: digestList };
+  return { events, days, profile: profileBrief(profile) };
 }
 
 async function getRegistration() {
@@ -103,9 +121,8 @@ export async function enableNotifications() {
   return perm;
 }
 
-export function usePushDeadlineSync(tasks) {
+export function usePushDeadlineSync(tasks, profile) {
   const syncTimer = useRef(null);
-  const localTimers = useRef([]);
 
   // Регистрация SW + автоподписка, если разрешение уже есть
   useEffect(() => {
@@ -128,7 +145,7 @@ export function usePushDeadlineSync(tasks) {
         if (!subscription) subscription = await subscribeUser();
         if (!subscription) return;
 
-        const { events, digest } = buildPushSnapshot(tasks);
+        const { events, days, profile: brief } = buildPushSnapshot(tasks, new Date(), profile);
         await fetch('/api/save-subscription', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -136,7 +153,8 @@ export function usePushDeadlineSync(tasks) {
             subscription,
             clientId: getClientId(),
             events,
-            digest,
+            days,
+            profile: brief,
             tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Almaty',
           }),
         });
@@ -148,53 +166,14 @@ export function usePushDeadlineSync(tasks) {
     if (syncTimer.current) clearTimeout(syncTimer.current);
     syncTimer.current = setTimeout(sync, 3000);
     const onEnabled = () => sync();
+    // при возвращении в приложение — обновить снимок (новый день, новые 14 дней)
+    const onVisible = () => { if (document.visibilityState === 'visible') sync(); };
     window.addEventListener('ld-push-enabled', onEnabled);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       if (syncTimer.current) clearTimeout(syncTimer.current);
       window.removeEventListener('ld-push-enabled', onEnabled);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [tasks]);
-
-  // Напоминания за 15 минут, пока приложение открыто
-  useEffect(() => {
-    localTimers.current.forEach(clearTimeout);
-    localTimers.current = [];
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-    if (Notification.permission !== 'granted') return;
-
-    const now = new Date();
-    const todayStr = localDateStr(now);
-    let fired = {};
-    try { fired = JSON.parse(localStorage.getItem('ld_local_notified') || '{}'); } catch {}
-    // чистим старые отметки
-    Object.keys(fired).forEach(k => { if (!k.includes(todayStr)) delete fired[k]; });
-
-    for (const t of (tasks || [])) {
-      if (!t?.title || !t.preferredTime) continue;
-      if (significance(t) === 'routine') continue;
-      if (!isDueOnDay(t, todayStr)) continue;
-      const recurring = t.freq && t.freq !== 'once';
-      if (recurring ? t.doneDate === todayStr : !!t.doneDate) continue;
-      const at = new Date(`${todayStr}T${t.preferredTime}:00`);
-      const fireAt = at.getTime() - LOCAL_LEAD_MIN * 60000;
-      const key = `${t.id}@${todayStr}`;
-      if (fired[key] || fireAt < now.getTime() - 60000 || at.getTime() < now.getTime()) continue;
-      const delay = Math.max(0, fireAt - now.getTime());
-      if (delay > 12 * 3600000) continue;
-      localTimers.current.push(setTimeout(async () => {
-        try {
-          const reg = await getRegistration();
-          await reg?.showNotification(`⏰ Через ${LOCAL_LEAD_MIN} мин: ${t.preferredTime}`, {
-            body: `${sectionEmoji(t.section)} ${cleanTitle(t.title)}`,
-            icon: '/icon-192.png', badge: '/badge-96.png',
-            tag: `soon-${key}`, data: { url: '/' },
-          });
-          fired[key] = 1;
-          localStorage.setItem('ld_local_notified', JSON.stringify(fired));
-        } catch {}
-      }, delay));
-    }
-    try { localStorage.setItem('ld_local_notified', JSON.stringify(fired)); } catch {}
-    return () => { localTimers.current.forEach(clearTimeout); localTimers.current = []; };
-  }, [tasks]);
+  }, [tasks, profile]);
 }

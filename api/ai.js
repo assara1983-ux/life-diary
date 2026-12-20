@@ -33,7 +33,7 @@ async function askGroqModel(model, system, user, maxTokens, apiKey) {
 // llama-3.3-70b-versatile стала платной (Enterprise) — используем доступные модели
 const GROQ_MODELS = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b'].filter(Boolean);
 
-async function askGroq(system, user, maxTokens, apiKey) {
+export async function askGroq(system, user, maxTokens, apiKey) {
   let lastErr;
   for (const model of GROQ_MODELS) {
     try { return await askGroqModel(model, system, user, maxTokens, apiKey); }
@@ -86,7 +86,7 @@ async function askGeminiModel(model, system, user, maxTokens, apiKey) {
   return text;
 }
 
-async function askGemini(system, user, maxTokens, apiKey) {
+export async function askGemini(system, user, maxTokens, apiKey) {
   let lastErr;
   for (const model of GEMINI_MODELS) {
     try {
