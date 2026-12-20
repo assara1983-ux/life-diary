@@ -3,6 +3,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
+import { installReadability } from './utils/readability';
+
+// Корректор контраста: делает читаемым текст, который сливается с фоном
+installReadability();
 
 // Инициализация Telegram WebApp SDK
 const tg = window.Telegram?.WebApp;

@@ -596,19 +596,21 @@ export function HealthSection() {
   };
 
   return (
-    <div style={{ padding: 20, background: 'var(--bg-paper)', minHeight: '100%', fontFamily: 'var(--font-main)', color: 'var(--text-main)' }}>
+    <div style={{ padding: 20, background: 'var(--bg-paper)', minHeight: '100%', fontFamily: 'var(--font-main)', color: 'var(--text-main)',
+      // палитра раздела (раньше эти переменные нигде не были заданы — вкладки были без рамок и бледные)
+      '--blue': '#1E3A5F', '--bg-paper': 'transparent', '--text-main': '#0A2540', '--font-main': "'Crimson Pro', serif" }}>
       <style>{`
         .h-tabs { display: flex; gap: 6px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 4px; }
-        .h-tab { padding: 7px 13px; background: transparent; border: 1px solid var(--blue); color: var(--blue); border-radius: 4px; cursor: pointer; font-family: var(--font-mono); text-transform: uppercase; font-size: 10px; transition: 0.2s; flex-shrink: 0; }
-        .h-tab.active { background: var(--blue); color: #fff; }
+        .h-tab { padding: 9px 14px; background: rgba(255,255,255,0.55); border: 1.5px solid var(--blue); color: var(--blue); border-radius: 8px; cursor: pointer; font-family: var(--font-mono); text-transform: uppercase; font-size: 12px; letter-spacing: 0.5px; font-weight: 500; transition: 0.2s; flex-shrink: 0; }
+        .h-tab.active { background: #0A2540; border-color: #0A2540; color: #F0DC90; }
         .h-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
         .h-card { background: #fff; border: 1px solid var(--blue); padding: 14px; border-radius: 6px; box-shadow: 0 2px 0 rgba(0,112,192,0.08); }
-        .h-card h3 { font-family: 'Cinzel', serif; color: var(--gold); margin: 0 0 6px 0; font-size: 13px; }
-        .h-card p { margin: 0; font-size: 12px; line-height: 1.4; color: #444; }
-        .h-label { font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px; color: var(--blue); text-transform: uppercase; margin-bottom: 8px; }
-        .badge { display: inline-block; font-size: 9px; background: var(--blue); color: #fff; padding: 2px 5px; border-radius: 2px; }
+        .h-card h3 { font-family: 'Cinzel', serif; color: #6E5208; margin: 0 0 6px 0; font-size: 15px; }
+        .h-card p { margin: 0; font-size: 14px; line-height: 1.5; color: #2A3A4A; }
+        .h-label { font-family: var(--font-mono); font-size: 12px; letter-spacing: 1px; color: var(--blue); text-transform: uppercase; margin-bottom: 8px; }
+        .badge { display: inline-block; font-size: 11px; background: var(--blue); color: #fff; padding: 2px 5px; border-radius: 2px; }
         .badge.red { background: #d32f2f; } .badge.gold { background: var(--gold); color: #000; }
-        .disclaimer { font-size: 10px; color: #888; margin-top: 6px; font-style: italic; }
+        .disclaimer { font-size: 12px; color: #5C6B7A; margin-top: 6px; font-style: italic; }
         @media (max-width: 600px) { .h-grid { grid-template-columns: 1fr; } }
       `}</style>
 
