@@ -217,6 +217,8 @@ export default async function handler(req, res) {
   }
 
   try {
+    // ?brief=now — повторить сегодняшнее утреннее оповещение (не чаще раза в день)
+    const forceBrief = (req.query?.brief || new URL(req.url, 'http://x').searchParams.get('brief')) === 'now';
     const keys = await scanAllKeys('push:*');
     let sent = 0, planned = 0, failed = 0;
 
@@ -230,6 +232,15 @@ export default async function handler(req, res) {
       const now = localNow(record.tz);
       const notified = new Set(record.notified || []);
       let changed = false, gone = false;
+
+      if (forceBrief && !notified.has(`brief-forced:${now.today}`)) {
+        const built = await morningBrief(record, now.today);
+        if (built) {
+          const r = await sendPush(record.subscription, built.payload);
+          if (r.ok) { sent++; notified.add(`brief-forced:${now.today}`); notified.add(built.key); changed = true; }
+          else failed++;
+        }
+      }
 
       for (const item of planFor(record, now)) {
         planned++;
