@@ -1,6 +1,7 @@
 // src/components/SyncPanel.jsx
 import { useState } from 'react';
 import { useCloudSync } from '../hooks/useCloudSync';
+import { PushDiagnostics } from './PushDiagnostics';
 
 export function SyncPanel() {
   const {
@@ -279,6 +280,7 @@ export function SyncPanel() {
                 После загрузки страница перезагрузится автоматически.
               </div>
             </div>
+            <PushDiagnostics />
           </div>
         </div>
       )}
