@@ -138,7 +138,7 @@ async function morningBrief(record, today) {
 
   return {
     key: `brief:${today}`,
-    payload: { title: `☀️ Доброе утро${name}! ${wd}, ${day.dateLabel}`, body: lines.join('\n').slice(0, 600), tag: `brief-${today}`, url: '/' },
+    payload: { title: `☀️ Доброе утро${name}! ${wd}, ${day.dateLabel}`, body: lines.join('\n').slice(0, 600), tag: `brief-${today}`, url: '/?open=today' },
   };
 }
 
@@ -160,6 +160,16 @@ export function planFor(record, now) {
   const newMode = Array.isArray(record.days) && record.days.length > 0;
   const daytime = minutes >= MORNING_FROM && minutes < DAY_TO;
 
+  // 0. «Напомнить через час»
+  for (const z of record.snoozes || []) {
+    if (z.at && z.at <= Date.now()) {
+      out.push({
+        key: `snooze:${z.eventId}:${z.at}`, snoozeAt: z.at,
+        payload: { title: '⏰ Напоминание', body: z.title || 'Задача', tag: `snooze-${z.eventId}`, url: z.section ? `/?open=${z.section}` : '/', taskId: z.taskId || '', eventId: z.eventId, section: z.section || '' },
+      });
+    }
+  }
+
   // 1. Утреннее оповещение
   if (minutes >= MORNING_FROM && minutes < MORNING_TO) {
     if (newMode) out.push({ key: `brief:${today}`, lazy: () => morningBrief(record, today) });
@@ -177,7 +187,7 @@ export function planFor(record, now) {
       if (until > 0 && until <= SOON_WINDOW) {
         out.push({
           key: `${e.id}:soon`,
-          payload: { title: `⏰ Через ${until} мин · ${e.time}`, body: e.title, tag: `soon-${e.id}`, url: e.url || '/' },
+          payload: { title: `⏰ Через ${until} мин · ${e.time}`, body: e.title, tag: `soon-${e.id}`, url: e.url || '/', taskId: e.taskId || '', eventId: e.id, date: e.date, section: e.section || '' },
         });
       }
     }
@@ -190,7 +200,7 @@ export function planFor(record, now) {
       const label = days === 0 ? 'сегодня' : days > 0 ? `через ${days} ${plural(days, 'день', 'дня', 'дней')}` : `просрочено на ${-days} ${plural(-days, 'день', 'дня', 'дней')}`;
       out.push({
         key: `${e.id}:${e.date}:${days <= 0 ? `d${days}` : days}`,
-        payload: { title: `${days <= 0 ? '🚨' : '⚠️'} Дедлайн ${label}`, body: e.title, tag: `deadline-${e.id}`, url: e.url || '/' },
+        payload: { title: `${days <= 0 ? '🚨' : '⚠️'} Дедлайн ${label}`, body: e.title, tag: `deadline-${e.id}`, url: e.url || '/?open=work', taskId: e.taskId || e.id, eventId: e.id, date: today, section: e.section || 'work' },
       });
       continue;
     }
@@ -252,7 +262,10 @@ export default async function handler(req, res) {
           payload = built.payload;
         }
         const r = await sendPush(record.subscription, payload);
-        if (r.ok) { sent++; notified.add(item.key); changed = true; }
+        if (r.ok) {
+          sent++; notified.add(item.key); changed = true;
+          if (item.snoozeAt) record.snoozes = (record.snoozes || []).filter(z => z.at !== item.snoozeAt);
+        }
         else if (r.statusCode === 404 || r.statusCode === 410) { gone = true; break; }
         else failed++;
       }

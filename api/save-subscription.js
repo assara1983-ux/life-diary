@@ -26,7 +26,9 @@ function cleanEvents(list) {
       title: String(e.title || 'Событие').slice(0, 140),
       date: e.date,
       time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '',
-      url: '/',
+      taskId: String(e.taskId || '').slice(0, 80),
+      section: /^[a-z]{2,20}$/.test(e.section || '') ? e.section : '',
+      url: /^\/(\?open=[a-z]{2,20})?$/.test(e.url || '') ? e.url : '/',
     }));
 }
 
@@ -91,23 +93,29 @@ export default async function handler(req, res) {
     const key = `push:${String(clientId).slice(0, 64)}`;
 
     // История отправленных уведомлений сохраняется — чтобы не прислать одно и то же дважды
-    let notified = [];
+    let notified = [], snoozes = [], doneIds = [];
     try {
       const existing = await redis('GET', key);
-      if (existing.result) notified = JSON.parse(existing.result).notified || [];
+      if (existing.result) {
+        const old = JSON.parse(existing.result);
+        notified = old.notified || []; snoozes = old.snoozes || []; doneIds = old.doneIds || [];
+      }
     } catch {}
 
     // Совместимость со старыми версиями клиента (только дедлайны)
     const legacy = Array.isArray(deadlines) ? deadlines.map(d => ({ ...d, kind: 'deadline' })) : [];
 
+    const doneSet = new Set(doneIds.map(String));
     const record = {
       subscription,
-      events: cleanEvents([...(Array.isArray(events) ? events : []), ...legacy]),
+      events: cleanEvents([...(Array.isArray(events) ? events : []), ...legacy]).filter(e => !doneSet.has(e.id) && !(e.kind === 'deadline' && doneSet.has(e.taskId))),
       digest: cleanDigest(digest),
       days: cleanDays(days),
       profile: cleanProfile(profile),
       tz: typeof tz === 'string' ? tz.slice(0, 60) : 'Asia/Almaty',
       notified,
+      snoozes,
+      doneIds,
       updatedAt: new Date().toISOString(),
     };
 

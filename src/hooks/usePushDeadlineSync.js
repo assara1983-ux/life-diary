@@ -67,7 +67,7 @@ export function buildPushSnapshot(tasks, now = new Date(), profile = null) {
       }
       const id = `${t.id}@${dStr}`;
       if (seen.has(id)) continue; seen.add(id);
-      events.push({ id, kind: 'event', title: `${sectionEmoji(t.section)} ${cleanTitle(t.title)}`, date: dStr, time: t.preferredTime || '', url: '/' });
+      events.push({ id, taskId: String(t.id), section: t.section || '', kind: 'event', title: `${sectionEmoji(t.section)} ${cleanTitle(t.title)}`, date: dStr, time: t.preferredTime || '', url: `/?open=${t.section || 'schedule'}` });
     }
   }
 
@@ -77,7 +77,7 @@ export function buildPushSnapshot(tasks, now = new Date(), profile = null) {
     if (!t || !t.title || significance(t) !== 'deadline' || t.doneDate) continue;
     const date = taskDate(t);
     if (!date || date > horizonStr) continue;
-    events.push({ id: String(t.id), kind: 'deadline', title: cleanTitle(t.title), date, time: t.preferredTime || '', url: '/' });
+    events.push({ id: String(t.id), taskId: String(t.id), section: t.section || 'work', kind: 'deadline', title: cleanTitle(t.title), date, time: t.preferredTime || '', url: `/?open=${t.section || 'work'}` });
   }
 
   // Контекст каждого дня на 14 дней вперёд — для утреннего оповещения
