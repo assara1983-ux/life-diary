@@ -40,6 +40,14 @@ function backgroundOf(el) {
   let node = el;
   const layers = [];
   while (node && node.nodeType === 1) {
+    // подсказка из разметки: «здесь фон однотонный, такого цвета»
+    if (node.dataset && node.dataset.ldBg) {
+      const hex = node.dataset.ldBg.replace('#', '');
+      const solid = { r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4, 6), 16), a: 1 };
+      let color = solid;
+      while (layers.length) color = blend(layers.pop(), color);
+      return { color };
+    }
     const cs = getComputedStyle(node);
     if (cs.backgroundImage && cs.backgroundImage !== 'none') {
       if (/url\(/.test(cs.backgroundImage)) return { image: true, node };

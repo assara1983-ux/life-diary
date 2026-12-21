@@ -58,7 +58,7 @@ async function sendPush(subscription, payload) {
   }
 }
 
-function localNow(tz) {
+export function localNow(tz) {
   try {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
       timeZone: tz || 'Asia/Almaty', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -123,7 +123,7 @@ async function writeAdvice(record, day) {
   return fallbackAdvice(day);
 }
 
-async function morningBrief(record, today) {
+export async function morningBrief(record, today) {
   const day = (record.days || []).find(d => d.date === today);
   if (!day) return null;
   const tomorrow = (record.days || []).find(d => d.date === addDaysStr(today, 1));
@@ -138,7 +138,7 @@ async function morningBrief(record, today) {
 
   return {
     key: `brief:${today}`,
-    payload: { title: `☀️ Доброе утро${name}! ${wd}, ${day.dateLabel}`, body: lines.join('\n').slice(0, 600), tag: `brief-${today}`, url: '/?open=today' },
+    payload: { title: `☀️ Доброе утро${name}! ${wd}, ${day.dateLabel}`, body: lines.join('\n').slice(0, 600), tag: `brief-${today}`, url: '/?open=today&brief=1' },
   };
 }
 
@@ -246,6 +246,7 @@ export default async function handler(req, res) {
       if (forceBrief && !notified.has(`brief-forced:${now.today}`)) {
         const built = await morningBrief(record, now.today);
         if (built) {
+          record.brief = { date: now.today, title: built.payload.title, body: built.payload.body };
           const r = await sendPush(record.subscription, built.payload);
           if (r.ok) { sent++; notified.add(`brief-forced:${now.today}`); notified.add(built.key); changed = true; }
           else failed++;
@@ -260,6 +261,7 @@ export default async function handler(req, res) {
           const built = await item.lazy();
           if (!built) continue;
           payload = built.payload;
+          record.brief = { date: now.today, title: payload.title, body: payload.body };
         }
         const r = await sendPush(record.subscription, payload);
         if (r.ok) {

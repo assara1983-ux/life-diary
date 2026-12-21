@@ -43,7 +43,11 @@ function localDateStr(d = new Date()) {
 
 /** '/?open=work' → 'work' */
 function sectionFromUrl(url) {
-  try { return new URL(url, window.location.origin).searchParams.get('open'); } catch { return null; }
+  try {
+    const sp = new URL(url, window.location.origin).searchParams;
+    if (sp.get('brief') === '1') { try { sessionStorage.setItem('ld_open_brief', '1'); } catch {} }
+    return sp.get('open');
+  } catch { return null; }
 }
 
 export function usePushActions({ setTasks, setActive, enabled }) {

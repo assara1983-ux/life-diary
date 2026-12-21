@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useApp } from "../store/AppContext";
 import { getProfileInsights, getMoonDay, getCurrentMeridian } from "../utils/knowledgeEngine";
 import { openGoogleCalendar } from "../utils/googleCalendar";
+import { BriefCard } from '../components/BriefCard';
 
 function localDateStr(date) {
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
@@ -156,9 +157,9 @@ function FlipCard({ front, back }) {
           {/* ✅ Пергаментный оверлей — более прозрачный чтобы картинка просвечивала */}
           <div style={{
             position:'absolute', inset:0,
-            background:'linear-gradient(160deg, rgba(245,232,199,0.45) 0%, rgba(232,217,184,0.42) 100%)',
+            background:'linear-gradient(160deg, rgba(245,232,199,0.82) 0%, rgba(232,217,184,0.80) 100%)',
             backgroundImage:`
-              linear-gradient(160deg, rgba(245,232,199,0.45) 0%, rgba(232,217,184,0.42) 100%),
+              linear-gradient(160deg, rgba(245,232,199,0.82) 0%, rgba(232,217,184,0.80) 100%),
               linear-gradient(rgba(10,37,64,0.04) 1px, transparent 1px),
               linear-gradient(90deg, rgba(10,37,64,0.04) 1px, transparent 1px)
             `,
@@ -174,8 +175,8 @@ function FlipCard({ front, back }) {
           <div style={{
             position:'absolute', top:10, right:14,
             fontFamily:"'JetBrains Mono',monospace",
-            fontSize:8, color:'rgba(10,37,64,0.50)',
-            letterSpacing:1.5, textTransform:'uppercase',
+            fontSize:11, color:'#1E3A5F', fontWeight:600,
+            letterSpacing:1, textTransform:'uppercase',
           }}>перевернуть →</div>
 
           {front}
@@ -284,11 +285,11 @@ function ScheduleBlock({ todayItems, today, tasks, setTasks, profile, now }) {
       {/* ✅ Пергаментный фон — более прозрачный */}
       <div style={{
         position:'absolute', inset:0,
-        background:'linear-gradient(160deg, rgba(250,243,224,0.55) 0%, rgba(240,230,205,0.52) 100%)',
+        background:'linear-gradient(160deg, rgba(250,243,224,0.88) 0%, rgba(240,230,205,0.86) 100%)',
       }} />
 
-      {/* Содержимое */}
-      <div style={{ position:'relative', zIndex:1 }}>
+      {/* Содержимое (data-ld-bg — подсказка корректору контраста: фон здесь светлый, однотонный) */}
+      <div data-ld-bg="#F5ECD5" style={{ position:'relative', zIndex:1 }}>
 
         {/* Заголовок */}
         <div style={{
@@ -299,8 +300,8 @@ function ScheduleBlock({ todayItems, today, tasks, setTasks, profile, now }) {
         }}>
           <div>
             <div style={{ fontFamily:"'JetBrains Mono',monospace",
-              fontSize:9, letterSpacing:3, color:'rgba(10,37,64,0.50)',
-              textTransform:'uppercase', marginBottom:3 }}>Daily Schedule</div>
+              fontSize:12, letterSpacing:1.5, color:'#4A6480',
+              textTransform:'uppercase', marginBottom:3 }}>Распорядок</div>
             <div style={{ fontFamily:"'Cinzel',serif",
               fontSize:18, fontWeight:700, color:'#0A2540', letterSpacing:2.5,
               textTransform:'uppercase' }}>Расписание дня</div>
@@ -339,7 +340,7 @@ function ScheduleBlock({ todayItems, today, tasks, setTasks, profile, now }) {
                   fontFamily:"'JetBrains Mono',monospace",
                   fontSize: isNow ? 14 : 13,
                   fontWeight: isNow ? 700 : 500,
-                  color: isNow ? '#D4AF37' : isPast ? 'rgba(10,37,64,0.35)' : 'rgba(10,37,64,0.65)',
+                  color: isNow ? '#7A5A0A' : isPast ? '#6A7F94' : '#1E3A5F',
                   letterSpacing:0.5,
                   display:'flex', alignItems:'center',
                   borderRight:`2px solid ${isNow ? 'rgba(212,175,55,0.7)' : 'rgba(10,37,64,0.14)'}`,
@@ -354,8 +355,8 @@ function ScheduleBlock({ todayItems, today, tasks, setTasks, profile, now }) {
                   {items.map((item, j) => {
                     if (item.type === 'anchor') return (
                       <div key={j} style={{
-                        fontSize:13, color:'rgba(10,37,64,0.55)',
-                        fontFamily:"'Cormorant Infant',serif", fontStyle:'italic',
+                        fontSize:15, color:'#2C4F7A', fontWeight:500,
+                        fontFamily:"'Crimson Pro',serif",
                       }}>{item.title}</div>
                     );
                     if (item.type === 'task') {
@@ -523,7 +524,7 @@ export function TodaySection() {
 
   // ─── ЛИЦЕВАЯ СТОРОНА ───
   const frontContent = (
-    <div style={{ position:'relative', zIndex:1, padding:'24px 18px 20px' }}>
+    <div data-ld-bg="#F0E4C6" style={{ position:'relative', zIndex:1, padding:'24px 18px 20px' }}>
 
       {/* Лунный день */}
       <div style={{
@@ -533,8 +534,8 @@ export function TodaySection() {
         borderRadius:10,
       }}>
         <div style={{ fontFamily:"'JetBrains Mono',monospace",
-          fontSize:9, letterSpacing:3, color:moonPhase.color,
-          textTransform:'uppercase', marginBottom:6, fontWeight:600 }}>
+          fontSize:12, letterSpacing:1.5, color:'#1E3A5F',
+          textTransform:'uppercase', marginBottom:6, fontWeight:700 }}>
           Лунный цикл
         </div>
 
@@ -545,8 +546,8 @@ export function TodaySection() {
               fontSize:18, fontWeight:700, color:'#0A2540', letterSpacing:1.5 }}>
               {moonDay}-й лунный день
             </div>
-            <div style={{ fontFamily:"'Cormorant Infant',serif",
-              fontSize:14, fontStyle:'italic', color:'#1E3A5F' }}>
+            <div style={{ fontFamily:"'Crimson Pro',serif",
+              fontSize:16, fontWeight:600, color:'#1E3A5F' }}>
               {moonPhase.phase}
             </div>
           </div>
@@ -564,16 +565,16 @@ export function TodaySection() {
 
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           <div style={{ padding:'8px 12px', borderRadius:8,
-            background:'rgba(45,90,61,0.10)', border:'1px solid rgba(45,90,61,0.25)',
-            fontSize:13, lineHeight:1.5, color:'#1A4D2E' }}>
+            background:'rgba(240,248,238,0.92)', border:'1px solid rgba(45,90,61,0.35)',
+            fontSize:15, lineHeight:1.5, color:'#163F26' }}>
             <span style={{ fontFamily:"'JetBrains Mono',monospace",
               fontSize:9, letterSpacing:1.5, display:'block',
               marginBottom:3, fontWeight:600 }}>✦ РЕКОМЕНДУЮ</span>
             {moonPhase.rec}
           </div>
           <div style={{ padding:'8px 12px', borderRadius:8,
-            background:'rgba(107,16,16,0.08)', border:'1px solid rgba(107,16,16,0.20)',
-            fontSize:13, lineHeight:1.5, color:'#6B1010' }}>
+            background:'rgba(252,240,236,0.92)', border:'1px solid rgba(107,16,16,0.30)',
+            fontSize:15, lineHeight:1.5, color:'#5E0E0E' }}>
             <span style={{ fontFamily:"'JetBrains Mono',monospace",
               fontSize:9, letterSpacing:1.5, display:'block',
               marginBottom:3, fontWeight:600 }}>⚠ ЗАПРЕТ</span>
@@ -671,6 +672,7 @@ export function TodaySection() {
 
   return (
     <div className="page" style={{ position:'relative' }}>
+      <BriefCard />
       <FlipCard front={frontContent} back={backContent} />
       <ScheduleBlock
         todayItems={todayItems}
