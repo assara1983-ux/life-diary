@@ -170,8 +170,10 @@ export function planFor(record, now) {
     }
   }
 
-  // 1. Утреннее оповещение
-  if (minutes >= MORNING_FROM && minutes < MORNING_TO) {
+  // 1. Утреннее оповещение — к подъёму: с (подъём − 1 ч), но не раньше 05:00; без подъёма в профиле — с 07:00
+  const wake = /^(\d{1,2}):(\d{2})$/.exec(record.profile?.wake || '');
+  const morningFrom = wake ? Math.max(5 * 60, Number(wake[1]) * 60 + Number(wake[2]) - 60) : MORNING_FROM;
+  if (minutes >= morningFrom && minutes < MORNING_TO) {
     if (newMode) out.push({ key: `brief:${today}`, lazy: () => morningBrief(record, today) });
     else { const d = legacyDigest(record, today); if (d) out.push(d); }
   }

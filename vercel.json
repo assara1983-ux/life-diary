@@ -8,6 +8,14 @@
   "crons": [
     {
       "path": "/api/notify",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/notify",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/notify",
       "schedule": "0 2 * * *"
     }
   ],
